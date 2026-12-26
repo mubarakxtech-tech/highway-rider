@@ -3,11 +3,341 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>highway-rider</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>HIGHWAY RIDER — Moto Studio 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&family=Inter:wght@400;600;700;900&family=Orbitron:wght@600;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
-    <div id="app"></div>
+    <canvas id="gameCanvas"></canvas>
+    <div id="lensVignette"></div>
+    <div id="windLines"></div>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="fixed inset-0 z-20 hidden pointer-events-none">
+      <div id="touchPad">
+        <div class="touch-side" style="left: 12px">
+          <button class="touch-btn" data-key="a">◀</button>
+          <button class="touch-btn" data-key="d">▶</button>
+        </div>
+        <div class="touch-side touch-grid" style="right: 12px">
+          <button class="touch-btn small" data-key="h">HORN</button>
+          <button class="touch-btn small" data-key=" ">WHEELIE</button>
+          <button class="touch-btn small" data-key="shift">NITRO</button>
+          <button class="touch-btn" data-key="s">BRAKE</button>
+          <button class="touch-btn" data-key="w">GAS</button>
+        </div>
+      </div>
+
+      <div
+        id="wheelieHud"
+        style="display: none; position: absolute; left: 14px; top: 34%; text-align: center; color: #fff; font-weight: 800; text-shadow: 0 1px 3px #000"
+      >
+        <div
+          style="position: relative; width: 14px; height: 110px; margin: 0 auto 4px; border: 2px solid #fff; border-radius: 9px; background: rgba(15, 23, 42, 0.5); overflow: hidden"
+        >
+          <div
+            id="wheelieFill"
+            style="position: absolute; bottom: 0; width: 100%; height: 0; background: linear-gradient(0deg, #22c55e, #facc15)"
+          ></div>
+        </div>
+        <div id="wheelieTimer" style="font-size: 13px">0.0s</div>
+      </div>
+
+      <!-- Top-Left: Distance, Near-Miss, Controls -->
+      <div class="absolute top-3 left-3 flex flex-col gap-2">
+        <div class="glass-panel rounded-lg px-3.5 py-2 flex items-center gap-4">
+          <div>
+            <div class="text-[9px] uppercase tracking-widest text-amber-400 font-bold">Distance</div>
+            <div id="hudDist" class="font-speed text-xl font-bold leading-tight">0.00 km</div>
+          </div>
+          <div class="w-px h-7 bg-white/15"></div>
+          <div>
+            <div class="text-[9px] uppercase tracking-widest text-sky-400 font-bold">Near Miss</div>
+            <div id="hudNearMiss" class="font-speed text-xl font-bold leading-tight">0</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+          <button
+            id="btnPause"
+            class="glass-panel rounded-lg px-2.5 py-1.5 text-xs font-bold hover:border-amber-400 cursor-pointer"
+          >
+            ⏸ PAUSE
+          </button>
+          <button
+            id="btnMute"
+            class="glass-panel rounded-lg px-2.5 py-1.5 text-xs font-bold hover:border-amber-400 cursor-pointer"
+          >
+            🔊 SFX
+          </button>
+          <button
+            id="btnCam"
+            class="glass-panel rounded-lg px-2.5 py-1.5 text-xs font-bold hover:border-amber-400 cursor-pointer"
+          >
+            🎥 FOV
+          </button>
+        </div>
+      </div>
+
+      <!-- Top-Center: Bonus Popups + Time Trial Timer -->
+      <div class="absolute top-52 md:top-28 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5">
+        <div id="timerBox" class="glass-panel rounded-lg px-4 py-1 hidden border-amber-400/60">
+          <span class="text-[10px] uppercase tracking-widest text-amber-300 font-bold mr-2">Time</span>
+          <span id="hudTimer" class="font-speed text-2xl font-bold text-white">45.0</span>
+        </div>
+        <div id="bonusBanner" class="flex flex-col items-center gap-1"></div>
+      </div>
+
+      <!-- Top-Right: Score & Cash -->
+      <div class="absolute top-3 right-3 glass-panel rounded-lg px-3.5 py-2 text-right">
+        <div class="text-[9px] uppercase tracking-widest text-amber-400 font-bold">Score</div>
+        <div id="hudScore" class="font-speed text-2xl font-bold leading-none text-white">0</div>
+        <div class="flex items-center justify-end gap-2 mt-1">
+          <span
+            id="hudCombo"
+            class="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-500 text-black hidden"
+            >x1</span
+          >
+          <span id="hudCash" class="font-speed text-xs font-bold text-emerald-400">$0</span>
+        </div>
+      </div>
+
+      <!-- Top/Bottom-Center: Digital Cluster -->
+      <div class="absolute top-28 md:top-2 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 scale-90 origin-top">
+        <div id="hudGoal" class="order-last text-[11px] font-bold text-amber-300 drop-shadow"></div>
+        <div class="glass-panel rounded-xl px-5 py-2 flex items-center gap-4 border-amber-400/35">
+          <div class="text-center">
+            <div class="text-[9px] uppercase tracking-widest text-zinc-400 font-bold">Gear</div>
+            <div id="hudGear" class="font-speed text-2xl font-bold text-amber-400 leading-none">1</div>
+          </div>
+          <div class="text-center min-w-[88px]">
+            <div id="hudSpeed" class="font-speed text-4xl font-bold italic text-white leading-none">0</div>
+            <div class="text-[9px] tracking-[0.25em] text-zinc-400 font-bold">KM/H</div>
+          </div>
+          <div class="w-24">
+            <div class="flex justify-between text-[8px] font-bold text-zinc-400 uppercase mb-0.5">
+              <span>RPM</span>
+              <span id="hudNitroTxt" class="text-sky-400">NOS 100%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded overflow-hidden border border-white/10 mb-1">
+              <div
+                id="rpmBar"
+                class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-red-500 transition-all duration-75"
+                style="width: 10%"
+              ></div>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded overflow-hidden border border-white/10">
+              <div
+                id="nitroBar"
+                class="h-full bg-sky-400 transition-all duration-75"
+                style="width: 100%"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TITLE / LIVE 3D SHOWROOM GARAGE -->
+    <div id="titleScreen" class="fixed inset-0 z-30 flex flex-col justify-between p-3 sm:p-5 pointer-events-none">
+      <!-- Top Bar -->
+      <div class="flex items-center justify-between pointer-events-auto">
+        <div class="glass-panel rounded-xl px-4 py-2">
+          <div class="font-hud text-lg sm:text-xl font-black tracking-wider text-white">
+            HIGHWAY <span class="text-amber-400">RIDER</span>
+          </div>
+          <div class="text-[10px] uppercase tracking-[0.25em] text-slate-300">
+            Moto Studio 3D • Career Lv.<span id="menuLevel">1</span>
+          </div>
+        </div>
+        <div class="glass-panel rounded-xl px-4 py-2 text-right">
+          <div class="text-[9px] uppercase tracking-widest text-amber-400 font-bold">Garage Cash</div>
+          <div id="menuCash" class="font-hud text-lg font-black text-amber-300">$0</div>
+          <div id="menuBest" class="font-speed text-[11px] text-emerald-400">Best: 0</div>
+        </div>
+      </div>
+
+      <!-- Middle Carousel Arrows -->
+      <div class="flex items-center justify-between px-1 sm:px-6 pointer-events-none">
+        <button
+          id="prevBikeBtn"
+          class="pointer-events-auto glass-panel w-11 h-11 sm:w-12 sm:h-12 rounded-full text-xl font-black text-amber-400 hover:border-amber-400 cursor-pointer"
+        >
+          ◀
+        </button>
+        <button
+          id="nextBikeBtn"
+          class="pointer-events-auto glass-panel w-11 h-11 sm:w-12 sm:h-12 rounded-full text-xl font-black text-amber-400 hover:border-amber-400 cursor-pointer"
+        >
+          ▶
+        </button>
+      </div>
+
+      <!-- Compact Bottom Dock -->
+      <div class="pointer-events-auto glass-panel rounded-2xl p-3 sm:p-3.5 max-w-4xl w-full mx-auto flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div id="bikeName" class="font-hud text-base sm:text-lg font-black text-white">Naked 250cc</div>
+            <div class="flex items-center gap-3 text-[10px] font-bold text-slate-300 mt-0.5">
+              <span>PWR <b id="statPwr" class="text-amber-300">40</b></span>
+              <span>HDL <b id="statHdl" class="text-sky-300">55</b></span>
+              <span>BRK <b id="statBrk" class="text-emerald-300">45</b></span>
+              <span>TOP <b id="statTop" class="text-white">165 km/h</b></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button
+              id="upgPower"
+              class="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[10px] font-bold hover:border-amber-400 cursor-pointer"
+            >
+              PWR +
+            </button>
+            <button
+              id="upgHandle"
+              class="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[10px] font-bold hover:border-sky-400 cursor-pointer"
+            >
+              HDL +
+            </button>
+            <button
+              id="upgBrake"
+              class="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[10px] font-bold hover:border-emerald-400 cursor-pointer"
+            >
+              BRK +
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+          <div class="flex flex-wrap gap-1">
+            <button class="mode-btn pill-btn active px-2.5 py-1 rounded-lg text-[10px] font-bold" data-mode="oneway">
+              1-WAY
+            </button>
+            <button class="mode-btn pill-btn px-2.5 py-1 rounded-lg text-[10px] font-bold" data-mode="twoway">
+              2-WAY
+            </button>
+            <button class="game-btn pill-btn px-2.5 py-1 rounded-lg text-[10px] font-bold" data-game="career">
+              CAREER
+            </button>
+            <button class="game-btn pill-btn px-2.5 py-1 rounded-lg text-[10px] font-bold" data-game="endless">
+              ENDLESS
+            </button>
+            <button class="game-btn pill-btn px-2.5 py-1 rounded-lg text-[10px] font-bold" data-game="timetrial">
+              TIME
+            </button>
+            <button class="game-btn pill-btn px-2.5 py-1 rounded-lg text-[10px] font-bold" data-game="freeride">
+              FREE
+            </button>
+            <div id="modeInfo" class="w-full text-[10px] font-bold text-amber-300"></div>
+          </div>
+          <div class="flex gap-1">
+            <button class="time-btn pill-btn active px-2 py-1 rounded-lg text-[10px] font-bold" data-time="day">
+              DAY
+            </button>
+            <button class="time-btn pill-btn px-2 py-1 rounded-lg text-[10px] font-bold" data-time="sunset">
+              SUNSET
+            </button>
+            <button class="time-btn pill-btn px-2 py-1 rounded-lg text-[10px] font-bold" data-time="night">
+              NIGHT
+            </button>
+          </div>
+          <button
+            id="rideBtn"
+            class="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-black font-hud text-xs sm:text-sm font-black tracking-wider hover:brightness-110 cursor-pointer shadow-lg"
+          >
+            RIDE NOW
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="pauseScreen" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div class="glass-panel rounded-2xl p-6 max-w-xs w-full text-center">
+        <h2 class="font-speed text-3xl font-bold italic text-amber-400 mb-4">PAUSED</h2>
+        <div class="flex flex-col gap-2">
+          <button
+            id="resumeBtn"
+            class="w-full py-2.5 rounded-lg bg-amber-400 text-black font-speed font-bold text-lg cursor-pointer"
+          >
+            RESUME
+          </button>
+          <button
+            id="pauseGarageBtn"
+            class="w-full py-2.5 rounded-lg bg-slate-800 border border-white/15 font-speed font-bold text-lg cursor-pointer"
+          >
+            GARAGE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME OVER SCREEN -->
+    <div
+      id="gameOverScreen"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+    >
+      <div class="glass-panel rounded-2xl p-6 max-w-md w-full text-center">
+        <div
+          id="goBadge"
+          class="inline-block px-3 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-black tracking-widest uppercase mb-2 hidden"
+        >
+          NEW BEST SCORE!
+        </div>
+        <h2 id="goTitle" class="font-speed text-4xl font-bold italic text-red-400 mb-4">CRASHED!</h2>
+
+        <div class="grid grid-cols-2 gap-2 text-left mb-5 text-sm">
+          <div class="bg-black/40 rounded-lg p-2.5 border border-white/10">
+            <div class="text-[10px] text-zinc-400 uppercase">Distance</div>
+            <div id="goDist" class="font-speed text-xl font-bold">0.00 km</div>
+          </div>
+          <div class="bg-black/40 rounded-lg p-2.5 border border-white/10">
+            <div class="text-[10px] text-zinc-400 uppercase">Max Speed</div>
+            <div id="goMaxSpeed" class="font-speed text-xl font-bold">0 km/h</div>
+          </div>
+          <div class="bg-black/40 rounded-lg p-2.5 border border-white/10">
+            <div class="text-[10px] text-zinc-400 uppercase">Near Misses</div>
+            <div id="goNear" class="font-speed text-xl font-bold text-sky-400">0</div>
+          </div>
+          <div class="bg-black/40 rounded-lg p-2.5 border border-white/10">
+            <div class="text-[10px] text-zinc-400 uppercase">Wrong Way</div>
+            <div id="goWrong" class="font-speed text-xl font-bold text-orange-400">0.0s</div>
+          </div>
+          <div class="bg-black/40 rounded-lg p-2.5 border border-white/10">
+            <div class="text-[10px] text-zinc-400 uppercase">Total Score</div>
+            <div id="goScore" class="font-speed text-xl font-bold text-amber-400">0</div>
+          </div>
+          <div class="bg-black/40 rounded-lg p-2.5 border border-white/10">
+            <div class="text-[10px] text-zinc-400 uppercase">Cash Earned</div>
+            <div id="goCash" class="font-speed text-xl font-bold text-emerald-400">+$0</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button
+            id="retryBtn"
+            class="py-3 rounded-xl bg-amber-400 text-black font-speed font-bold text-xl italic cursor-pointer"
+          >
+            RETRY
+          </button>
+          <button
+            id="goGarageBtn"
+            class="py-3 rounded-xl bg-slate-800 border border-white/15 font-speed font-bold text-xl italic cursor-pointer"
+          >
+            GARAGE
+          </button>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
