@@ -15,4 +15,4 @@
 - Keep `LOW_POWER` mobile fallbacks intact (no mandatory shadows/bloom on touch devices).
 - Always dispose Three.js geometries, materials, and textures when rebuilding meshes.
 - Do not put game logic or physics inside `src/main.ts` or `src/ui/`.
-- Reference `legacy/Highway_Rider.html` for existing behavior during refactoring; do not edit it.
+- Reference `legacy/highway-rider.html` for existing behavior during refactoring; do not edit it.
